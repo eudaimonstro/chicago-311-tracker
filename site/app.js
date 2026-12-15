@@ -7,7 +7,7 @@ const METRIC = {
   count: { label: "Requests", fmt: (v) => v.toLocaleString() },
 };
 
-const state = { data: null, wards: null, type: "", metric: "median_days", ward: null };
+const state = { data: null, wards: null, type: "", metric: "median_days", ward: null, trend: "volume" };
 const $ = (id) => document.getElementById(id);
 const tip = $("tooltip");
 
@@ -54,6 +54,11 @@ async function load() {
   }
 
   readHash();
+  document.querySelectorAll("[data-trend]").forEach((b) => b.addEventListener("click", () => {
+    state.trend = b.dataset.trend;
+    renderTrend();
+    writeHash();
+  }));
   const sel = $("type-select");
   for (const t of metrics.top_types) sel.append(new Option(t, t));
   sel.value = state.type;
@@ -98,6 +103,7 @@ function readHash() {
   if (m && METRIC[m]) state.metric = m;
   const w = parseInt(p.get("ward"), 10);
   if (w >= 1 && w <= 50) state.ward = w;
+  if (p.get("trend") === "within7") state.trend = "within7";
 }
 
 function writeHash() {
@@ -105,6 +111,7 @@ function writeHash() {
   if (state.type) p.set("type", state.type);
   if (state.metric !== "median_days") p.set("metric", state.metric);
   if (state.ward) p.set("ward", state.ward);
+  if (state.trend !== "volume") p.set("trend", state.trend);
   const h = p.toString();
   history.replaceState(null, "", h ? `#${h}` : location.pathname + location.search);
 }
@@ -301,24 +308,37 @@ function renderTable() {
 function renderTrend() {
   const svg = $("trend");
   svg.replaceChildren();
-  const { weeks, series } = state.data.trend;
-  const ys = series[state.type || "__all__"] || [];
-  $("trend-note").textContent = `New ${state.type || "service"} requests reported each week (Monday start). Partial weeks at either end are left off.`;
+  const { weeks, series, within7 } = state.data.trend;
+  const key = state.type || "__all__";
+  const isPct = state.trend === "within7" && within7;
+  document.querySelectorAll("[data-trend]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.trend === state.trend));
+  const ys = (isPct ? within7[key] : series[key]) || [];
+  const what = state.type || "service";
+  $("trend-title").textContent = isPct ? "Share closed within a week" : "Requests per week";
+  $("trend-note").textContent = isPct
+    ? `Of the ${what} requests filed each week, the share the city closed within 7 days. Recent weeks appear once every request in them is a week old.`
+    : `New ${what} requests reported each week (Monday start). Partial weeks at either end are left off.`;
   if (!weeks.length) return;
 
   const W = svg.clientWidth || 880, H = 220, L = 48, R = 12, T = 10, B = 26;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const max = Math.max(...ys, 1);
-  const nice = Math.pow(10, Math.floor(Math.log10(max)));
-  const top = Math.ceil(max / nice) * nice;
+  const vals = ys.filter((v) => v != null);
+  let top;
+  if (isPct) top = 100;
+  else {
+    const max = Math.max(...vals, 1);
+    const nice = Math.pow(10, Math.floor(Math.log10(max)));
+    top = Math.ceil(max / nice) * nice;
+  }
   const x = (i) => L + (weeks.length === 1 ? 0 : (i * (W - L - R)) / (weeks.length - 1));
   const y = (v) => T + (H - T - B) * (1 - v / top);
+  const tickFmt = (v) => isPct ? `${v}%` : v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : v;
 
   for (let i = 0; i <= 4; i++) {
     const v = (top * i) / 4;
     svg.append(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "gridline" }));
     const lbl = svgEl("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" });
-    lbl.textContent = v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : v;
+    lbl.textContent = tickFmt(v);
     svg.append(lbl);
   }
   const step = Math.ceil(weeks.length / 6);
@@ -328,7 +348,14 @@ function renderTrend() {
     lbl.textContent = new Date(wk + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
     svg.append(lbl);
   });
-  svg.append(svgEl("path", { class: "trend-line", d: ys.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("") }));
+  // Draw the line in segments so missing weeks show as gaps, not as zeros.
+  let d = "", pen = false;
+  ys.forEach((v, i) => {
+    if (v == null) { pen = false; return; }
+    d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    pen = true;
+  });
+  svg.append(svgEl("path", { class: "trend-line", d }));
 
   const cross = svgEl("line", { class: "crosshair", y1: T, y2: H - B, visibility: "hidden" });
   const dot = svgEl("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" });
@@ -339,9 +366,12 @@ function renderTrend() {
     const px = ((e.clientX - r.left) / r.width) * W;
     const i = Math.max(0, Math.min(weeks.length - 1, Math.round(((px - L) / (W - L - R)) * (weeks.length - 1))));
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
-    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(ys[i])); dot.setAttribute("visibility", "visible");
-    const d = new Date(weeks[i] + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-    showTip(e, `<strong>Week of ${d}</strong><br>${ys[i].toLocaleString()} requests`);
+    const v = ys[i];
+    if (v != null) { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(v)); dot.setAttribute("visibility", "visible"); }
+    else dot.setAttribute("visibility", "hidden");
+    const dt = new Date(weeks[i] + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    const body = v == null ? "Not enough data yet" : isPct ? `${v.toFixed(0)}% closed within a week` : `${v.toLocaleString()} requests`;
+    showTip(e, `<strong>Week of ${dt}</strong><br>${body}`);
   });
   hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTip(); });
 }

@@ -128,3 +128,10 @@ def test_bad_link_values_ignored(site):
     assert "Couldn't load the data" not in dom
     assert "by ward: all request types" in dom
     assert 'id="ward-panel" hidden' in dom or 'hidden="" aria-live' in dom
+
+
+def test_within7_trend_from_link(site):
+    dom = render(site + "#trend=within7")
+    assert "Share closed within a week" in dom
+    assert 'aria-pressed="true">Closed within a week' in dom
+    assert ">100%<" in dom

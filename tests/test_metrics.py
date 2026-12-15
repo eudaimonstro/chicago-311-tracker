@@ -95,3 +95,13 @@ def test_slim_geojson_rounds_and_dedupes():
     f = out["features"][0]
     assert f["properties"] == {"ward": "7"}
     assert f["geometry"]["coordinates"] == [[[[-87.6, 41.7], [-87.5, 41.8], [-87.6, 41.7]]]]
+
+
+def test_weekly_within7_series():
+    fast = [row(i, created="2026-06-02T08:00:00", closed="2026-06-04T08:00:00") for i in range(30)]
+    slow = [row(100 + i, created="2026-06-02T08:00:00", closed="2026-06-20T08:00:00") for i in range(10)]
+    recent = [row(200 + i, created="2026-06-23T08:00:00", closed="2026-06-24T08:00:00") for i in range(30)]
+    out = metrics.build(make_db(fast + slow + recent), AS_OF)
+    tr = out["trend"]
+    assert tr["weeks"] == ["2026-06-01", "2026-06-22"]
+    assert tr["within7"]["__all__"] == [75.0, None]   # last week too recent to judge

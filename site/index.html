@@ -53,7 +53,13 @@
     </section>
 
     <section class="card">
-      <h2>Requests per week</h2>
+      <div class="card-head">
+        <h2 id="trend-title">Requests per week</h2>
+        <div class="seg" role="group" aria-label="Trend measure">
+          <button type="button" data-trend="volume" aria-pressed="true">Volume</button>
+          <button type="button" data-trend="within7" aria-pressed="false">Closed within a week</button>
+        </div>
+      </div>
       <p class="note" id="trend-note"></p>
       <svg id="trend" role="img" aria-label="Requests per week"></svg>
     </section>

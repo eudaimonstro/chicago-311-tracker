@@ -82,6 +82,14 @@ def _round(v: float | None) -> float | None:
     return None if v is None else round(v, 1)
 
 
+def _week_within7(pair: list[int] | None, week: str, as_of: datetime) -> float | None:
+    if datetime.fromisoformat(week) + timedelta(days=14) > as_of:
+        return None  # the week's last requests aren't 7 days old yet
+    if not pair or pair[0] < MIN_COUNT:
+        return None
+    return _pct(pair[1], pair[0])
+
+
 def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
     meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
     if as_of is None:
@@ -93,6 +101,8 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
     by_ward: dict[int, Bucket] = defaultdict(Bucket)
     by_ward_type: dict[tuple[int, str], Bucket] = defaultdict(Bucket)
     weekly: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    # week -> type -> [requests at least 7 days old, of those closed within 7 days]
+    weekly7: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
 
     rows = [
         (t, d, _parse(c), _parse(cl), w)
@@ -129,6 +139,11 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
         week = (created - timedelta(days=created.weekday())).strftime("%Y-%m-%d")
         weekly[week]["__all__"] += 1
         weekly[week][sr_type] += 1
+        if as_of - created >= timedelta(days=7):
+            fast = closed is not None and timedelta(0) <= closed - created <= timedelta(days=7)
+            for key in ("__all__", sr_type):
+                weekly7[week][key][0] += 1
+                weekly7[week][key][1] += fast
         if ward is not None and 1 <= ward <= 50:
             by_ward[ward].add(created, closed, as_of)
             by_ward_type[(ward, sr_type)].add(created, closed, as_of)
@@ -163,6 +178,13 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
     trend = {
         "weeks": weeks,
         "series": {t: [weekly[w].get(t, 0) for w in weeks] for t in ["__all__", *top]},
+        # Share closed within a week, by the week the request was filed. A week
+        # is left as null until all its requests are at least 7 days old, or if
+        # it has too few requests to mean much.
+        "within7": {
+            t: [_week_within7(weekly7[w].get(t), w, as_of) for w in weeks]
+            for t in ["__all__", *top]
+        },
     }
 
     return {
