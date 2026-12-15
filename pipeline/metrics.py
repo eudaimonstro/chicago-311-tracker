@@ -127,6 +127,10 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
         )
 
     weeks = sorted(weekly)
+    # The window rarely starts on a Monday, so the first week is partial too.
+    window_start = _parse(meta.get("window_start"))
+    if weeks and window_start and datetime.fromisoformat(weeks[0]) < window_start:
+        weeks = weeks[1:]
     # Drop the current, partial week so the trend line doesn't dive at the end.
     if weeks and as_of - datetime.fromisoformat(weeks[-1]) < timedelta(days=7):
         weeks = weeks[:-1]

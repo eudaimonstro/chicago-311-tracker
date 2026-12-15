@@ -39,8 +39,9 @@ async function load() {
   state.data = metrics;
   state.wards = wards;
 
-  const fetched = new Date(metrics.fetched_at + "Z");
-  const start = new Date(metrics.window_start + "Z");
+  const asUTC = (t) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(t) ? t : t + "Z");
+  const fetched = asUTC(metrics.fetched_at);
+  const start = asUTC(metrics.window_start);
   const days = Math.round((fetched - start) / 86400000);
   $("window-days").textContent = days;
   $("updated").textContent = `Data through ${fetched.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Updated nightly.`;
@@ -206,7 +207,7 @@ function renderTrend() {
   svg.replaceChildren();
   const { weeks, series } = state.data.trend;
   const ys = series[state.type || "__all__"] || [];
-  $("trend-note").textContent = `New ${state.type || "service"} requests reported each week (Monday start). The current partial week is left off.`;
+  $("trend-note").textContent = `New ${state.type || "service"} requests reported each week (Monday start). Partial weeks at either end are left off.`;
   if (!weeks.length) return;
 
   const W = svg.clientWidth || 880, H = 220, L = 48, R = 12, T = 10, B = 26;

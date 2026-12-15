@@ -66,3 +66,11 @@ def test_partial_week_dropped_from_trend():
     rows = [row(1, created="2026-06-01T08:00:00"), row(2, created="2026-06-29T08:00:00")]
     out = metrics.build(make_db(rows), AS_OF)
     assert out["trend"]["weeks"] == ["2026-06-01"]
+
+
+def test_partial_first_week_dropped_when_window_starts_midweek():
+    rows = [row(1, created="2026-06-03T08:00:00"), row(2, created="2026-06-09T08:00:00")]
+    conn = make_db(rows)
+    conn.execute("INSERT INTO meta VALUES ('window_start', '2026-06-03T00:00:00')")
+    out = metrics.build(conn, AS_OF)
+    assert out["trend"]["weeks"] == ["2026-06-08"]
