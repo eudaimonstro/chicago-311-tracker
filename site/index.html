@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How fast does Chicago answer 311?</title>
+  <meta name="description" content="How long the City of Chicago takes to close 311 service requests, by ward and request type. Updated nightly from the city's open data portal.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="viz-root">
+    <header>
+      <p class="eyebrow">Chicago 311 response tracker</p>
+      <h1>How fast does Chicago answer 311?</h1>
+      <p class="lede">Every pothole, rat sighting and dead streetlight reported to 311 becomes a public record with a start and end date. This page measures the gap, ward by ward, using the last <span id="window-days">180</span> days of requests.</p>
+      <p class="updated" id="updated">Loading data…</p>
+    </header>
+
+    <section class="tiles" aria-label="Headline numbers">
+      <div class="tile"><span class="tile-value" id="t-count">–</span><span class="tile-label">service requests</span></div>
+      <div class="tile"><span class="tile-value" id="t-median">–</span><span class="tile-label">median days to close</span></div>
+      <div class="tile"><span class="tile-value" id="t-week">–</span><span class="tile-label">closed within a week</span></div>
+    </section>
+
+    <div class="filters">
+      <label for="type-select">Request type</label>
+      <select id="type-select"><option value="">All request types</option></select>
+      <label for="metric-select">Measure</label>
+      <select id="metric-select">
+        <option value="median_days">Median days to close</option>
+        <option value="within7_pct">% closed within a week</option>
+        <option value="count">Number of requests</option>
+      </select>
+    </div>
+
+    <section class="card">
+      <h2 id="map-title">By ward</h2>
+      <p class="note" id="map-note"></p>
+      <div class="map-wrap">
+        <svg id="map" role="img" aria-labelledby="map-title"></svg>
+        <div class="legend" id="map-legend"></div>
+      </div>
+      <details>
+        <summary>Show as a table</summary>
+        <div class="table-wrap"><table id="ward-table"></table></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Requests per week</h2>
+      <p class="note" id="trend-note"></p>
+      <svg id="trend" role="img" aria-label="Requests per week"></svg>
+    </section>
+
+    <section class="card">
+      <h2>Slowest and fastest request types</h2>
+      <p class="note">Median days from report to close, for types with at least 25 closed requests. Click a bar to map that type.</p>
+      <div id="types-chart"></div>
+    </section>
+
+    <section class="card method">
+      <h2>How this works</h2>
+      <ul>
+        <li><strong>Source:</strong> the City of Chicago's <a href="https://data.cityofchicago.org/Service-Requests/311-Service-Requests/v6vf-nfxy">311 Service Requests</a> dataset and its <a href="https://data.cityofchicago.org/d/p293-wvbd">2023 ward boundaries</a>, pulled nightly by a Python job into SQLite.</li>
+        <li><strong>Days to close</strong> is closed date minus created date. The median only counts requests that have closed, so a type with a large open backlog can look faster than it is.</li>
+        <li><strong>Closed within a week</strong> fixes that: of requests at least 7 days old, the share closed within 7 days. Open requests count against it.</li>
+        <li>Duplicates and "information only" calls are excluded. Numbers built from fewer than 25 requests are hidden.</li>
+        <li>"Closed" means the city marked the ticket closed, not that a resident agrees the problem is fixed.</li>
+      </ul>
+      <p>Code and data pipeline: <a id="repo-link" href="https://github.com/eudaimonstro/chicago-311-tracker">github.com/eudaimonstro/chicago-311-tracker</a></p>
+    </section>
+  </main>
+  <div id="tooltip" class="tooltip" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

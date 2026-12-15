@@ -1,0 +1,68 @@
+import sqlite3
+from datetime import datetime
+
+from pipeline import fetch, metrics
+
+AS_OF = datetime(2026, 6, 30)
+
+
+def make_db(rows):
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(fetch.SCHEMA)
+    conn.executemany("INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    conn.execute("INSERT INTO meta VALUES ('fetched_at', '2026-06-30T00:00:00')")
+    return conn
+
+
+def row(n, sr_type="Pothole in Street Complaint", created="2026-06-01T08:00:00",
+        closed=None, ward=1, dup=0):
+    return (f"SR{n}", sr_type, "CDOT", "Completed" if closed else "Open", "Phone",
+            created, closed, ward, 1, dup)
+
+
+def test_percentile_interpolates():
+    assert metrics.percentile([1, 2, 3, 4], 50) == 2.5
+    assert metrics.percentile([5], 90) == 5
+    assert metrics.percentile([], 50) is None
+
+
+def test_row_to_record_normalizes_api_strings():
+    rec = fetch.row_to_record({
+        "sr_number": "SR1", "sr_type": "Graffiti Removal Request",
+        "created_date": "2026-06-01T00:00:00.000", "ward": "42", "duplicate": True,
+    })
+    assert rec[7] == 42 and rec[9] == 1 and rec[6] is None
+
+
+def test_medians_hidden_below_min_count():
+    conn = make_db([row(i, closed="2026-06-02T08:00:00") for i in range(5)])
+    out = metrics.build(conn, AS_OF)
+    assert out["overall"]["count"] == 5
+    assert out["overall"]["median_days"] is None
+
+
+def test_open_requests_count_against_within7():
+    closed_fast = [row(i, closed="2026-06-03T08:00:00") for i in range(30)]   # 2 days
+    still_open = [row(100 + i) for i in range(30)]
+    out = metrics.build(make_db(closed_fast + still_open), AS_OF)
+    o = out["overall"]
+    assert o["median_days"] == 2.0
+    assert o["closed_pct"] == 50.0
+    assert o["within7_pct"] == 50.0
+
+
+def test_duplicates_and_bad_wards_excluded():
+    rows = [row(i, closed="2026-06-02T08:00:00") for i in range(30)]
+    rows += [row(100 + i, dup=1) for i in range(10)]
+    rows += [row(200 + i, ward=None) for i in range(3)]
+    out = metrics.build(make_db(rows), AS_OF)
+    assert out["overall"]["count"] == 33
+    ward1 = next(w for w in out["wards"] if w["ward"] == 1)
+    assert ward1["count"] == 30
+    assert len(out["wards"]) == 50
+
+
+def test_partial_week_dropped_from_trend():
+    rows = [row(1, created="2026-06-01T08:00:00"), row(2, created="2026-06-29T08:00:00")]
+    out = metrics.build(make_db(rows), AS_OF)
+    assert out["trend"]["weeks"] == ["2026-06-01"]
