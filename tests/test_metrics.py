@@ -85,3 +85,13 @@ def test_auto_closed_types_set_aside():
     assert out["overall"]["count"] == 30
     assert out["overall"]["median_days"] == 2.0
     assert all(t["type"] != "Aircraft Noise Complaint" for t in out["types"])
+
+
+def test_slim_geojson_rounds_and_dedupes():
+    gj = {"features": [{"properties": {"ward": "7", "globalid": "x"}, "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [[[[-87.600001, 41.7], [-87.600002, 41.7], [-87.5, 41.8], [-87.600001, 41.7]]]]}}]}
+    out = fetch.slim_geojson(gj)
+    f = out["features"][0]
+    assert f["properties"] == {"ward": "7"}
+    assert f["geometry"]["coordinates"] == [[[[-87.6, 41.7], [-87.5, 41.8], [-87.6, 41.7]]]]

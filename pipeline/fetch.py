@@ -168,5 +168,36 @@ def fetch_requests(conn: sqlite3.Connection, days: int, chunk_days: int = 7) -> 
 def fetch_wards(out_path: str) -> None:
     """Save ward boundaries (2023 ward map) as GeoJSON for the site's map."""
     data = json.loads(_get(WARDS_URL, {"$limit": "100"}))
+    data = slim_geojson(data)
     with open(out_path, "w") as fh:
         json.dump(data, fh, separators=(",", ":"))
+
+
+def slim_geojson(data: dict, places: int = 4) -> dict:
+    """Keep only the ward number and round coordinates (4 places is about 10 m),
+    which cuts the file the browser downloads from ~3.5 MB to a fraction."""
+
+    def rnd(c):
+        return [round(c[0], places), round(c[1], places)] if isinstance(c[0], (int, float)) else [rnd(x) for x in c]
+
+    def dedupe(ring):
+        out = [ring[0]]
+        for pt in ring[1:]:
+            if pt != out[-1]:
+                out.append(pt)
+        return out
+
+    def clean(coords, depth):
+        # depth 1 = ring (list of points)
+        return dedupe(coords) if depth == 1 else [clean(c, depth - 1) for c in coords]
+
+    feats = []
+    for f in data.get("features", []):
+        g = f["geometry"]
+        depth = 2 if g["type"] == "Polygon" else 3
+        feats.append({
+            "type": "Feature",
+            "properties": {"ward": f["properties"].get("ward") or f["properties"].get("ward_id")},
+            "geometry": {"type": g["type"], "coordinates": clean(rnd(g["coordinates"]), depth)},
+        })
+    return {"type": "FeatureCollection", "features": feats}
