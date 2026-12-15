@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 DATASET_URL = "https://data.cityofchicago.org/resource/v6vf-nfxy.json"
 WARDS_URL = "https://data.cityofchicago.org/resource/p293-wvbd.geojson"
-PAGE_SIZE = 50_000
+PAGE_SIZE = 20_000
 
 # Request types that are not service work (information calls) and would swamp
 # every count without telling us anything about how fast the city responds.
@@ -66,7 +66,7 @@ def _get(url: str, params: dict[str, str] | None = None, retries: int = 4) -> by
     for attempt in range(retries):
         try:
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=300) as resp:
                 return resp.read()
         except Exception as exc:  # network hiccups and 5xx from the portal
             if attempt == retries - 1:
@@ -110,38 +110,57 @@ def connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
-def fetch_requests(conn: sqlite3.Connection, days: int) -> int:
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00")
+def _fetch_range(conn: sqlite3.Connection, start: datetime, end: datetime) -> int:
+    """Fetch requests created in [start, end). Paging inside a small date range
+    keeps every query cheap; deep $offset paging over the whole window times
+    out on the portal."""
     excluded = ", ".join(f"'{t}'" for t in EXCLUDED_TYPES)
-    where = f"created_date >= '{since}' AND sr_type NOT IN ({excluded})"
+    fmt = "%Y-%m-%dT%H:%M:%S"
+    where = (
+        f"created_date >= '{start.strftime(fmt)}' AND created_date < '{end.strftime(fmt)}' "
+        f"AND sr_type NOT IN ({excluded})"
+    )
     total = 0
     offset = 0
     while True:
         params = {
             "$select": ", ".join(COLUMNS),
             "$where": where,
-            "$order": "sr_number",
+            "$order": "created_date, sr_number",
             "$limit": str(PAGE_SIZE),
             "$offset": str(offset),
         }
         rows = json.loads(_get(DATASET_URL, params))
-        if not rows:
-            break
         records = [row_to_record(r) for r in rows if r.get("sr_number") and r.get("created_date")]
         conn.executemany(
             "INSERT OR REPLACE INTO requests VALUES (?,?,?,?,?,?,?,?,?,?)", records
         )
         conn.commit()
         total += len(records)
-        offset += PAGE_SIZE
-        print(f"  fetched {total:,} rows")
         if len(rows) < PAGE_SIZE:
-            break
+            return total
+        offset += PAGE_SIZE
+
+
+def fetch_requests(conn: sqlite3.Connection, days: int, chunk_days: int = 7) -> int:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    since = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    total = 0
+    start = since
+    while start < now:
+        end = min(start + timedelta(days=chunk_days), now + timedelta(days=1))
+        n = _fetch_range(conn, start, end)
+        total += n
+        print(f"  {start:%Y-%m-%d} to {end:%Y-%m-%d}: {n:,} rows (total {total:,})")
+        start = end
     conn.execute(
         "INSERT OR REPLACE INTO meta VALUES ('fetched_at', ?)",
         (datetime.now(timezone.utc).isoformat(timespec="seconds"),),
     )
-    conn.execute("INSERT OR REPLACE INTO meta VALUES ('window_start', ?)", (since,))
+    conn.execute(
+        "INSERT OR REPLACE INTO meta VALUES ('window_start', ?)",
+        (since.strftime("%Y-%m-%dT%H:%M:%S"),),
+    )
     conn.commit()
     return total
 
