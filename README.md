@@ -29,6 +29,7 @@ A GitHub Actions workflow runs the whole thing nightly at 3:30 AM Central, runs 
 Other choices:
 
 - Duplicate requests and "311 Information Only" calls are excluded.
+- Request types the system closes on intake (90th percentile under an hour, such as Aircraft Noise Complaints, which are forwarded to the airport) are detected automatically and set aside. They were over a third of all requests and pulled the citywide median to zero. The site lists them.
 - Any number built from fewer than 25 requests is hidden rather than shown.
 - "Closed" is the city's ticket status, not confirmation that the problem was fixed.
 

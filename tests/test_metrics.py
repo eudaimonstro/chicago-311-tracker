@@ -74,3 +74,14 @@ def test_partial_first_week_dropped_when_window_starts_midweek():
     conn.execute("INSERT INTO meta VALUES ('window_start', '2026-06-03T00:00:00')")
     out = metrics.build(conn, AS_OF)
     assert out["trend"]["weeks"] == ["2026-06-08"]
+
+
+def test_auto_closed_types_set_aside():
+    rows = [row(i, closed="2026-06-03T08:00:00") for i in range(30)]
+    rows += [row(100 + i, sr_type="Aircraft Noise Complaint", closed="2026-06-01T08:00:05")
+             for i in range(40)]
+    out = metrics.build(make_db(rows), AS_OF)
+    assert out["auto_closed_types"] == [{"type": "Aircraft Noise Complaint", "count": 40}]
+    assert out["overall"]["count"] == 30
+    assert out["overall"]["median_days"] == 2.0
+    assert all(t["type"] != "Aircraft Noise Complaint" for t in out["types"])

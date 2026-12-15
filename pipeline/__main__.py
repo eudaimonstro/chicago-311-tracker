@@ -33,6 +33,10 @@ def main() -> None:
         wards_path = os.path.join(args.out, "wards.geojson")
         print("Fetching ward boundaries...")
         fetch.fetch_wards(wards_path)
+        with open(wards_path) as fh:
+            feats = json.load(fh).get("features", [])
+        keys = sorted(feats[0]["properties"]) if feats else []
+        print(f"  {len(feats)} ward shapes; properties: {keys}")
 
     print("Computing metrics...")
     result = metrics.build(conn)
@@ -47,6 +51,10 @@ def main() -> None:
             f"{t['p90_days'] if t['p90_days'] is not None else '-':>7} "
             f"{t['within7_pct'] if t['within7_pct'] is not None else '-':>6}"
         )
+    if result["auto_closed_types"]:
+        print("\nSet aside as closed automatically on intake:")
+        for a in result["auto_closed_types"]:
+            print(f"  {a['type']} ({a['count']:,})")
     o = result["overall"]
     print(
         f"Done: {o['count']:,} requests, median {o['median_days']} days to close, "

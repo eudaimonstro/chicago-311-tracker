@@ -46,6 +46,13 @@ async function load() {
   $("window-days").textContent = days;
   $("updated").textContent = `Data through ${fetched.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Updated nightly.`;
 
+  const auto = metrics.auto_closed_types || [];
+  if (auto.length) {
+    const li = $("auto-closed");
+    li.hidden = false;
+    li.innerHTML = `<strong>Set aside:</strong> ${auto.map((a) => `${esc(a.type)} (${a.count.toLocaleString()})`).join(", ")}. Nearly all of these close within an hour of being filed, which means the system closes them on intake rather than a crew working them, so they would pull every median toward zero.`;
+  }
+
   const sel = $("type-select");
   for (const t of metrics.top_types) sel.append(new Option(t, t));
   sel.addEventListener("change", () => { state.type = sel.value; render(); });

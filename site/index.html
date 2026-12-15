@@ -65,6 +65,7 @@
         <li><strong>Days to close</strong> is closed date minus created date. The median only counts requests that have closed, so a type with a large open backlog can look faster than it is.</li>
         <li><strong>Closed within a week</strong> fixes that: of requests at least 7 days old, the share closed within 7 days. Open requests count against it.</li>
         <li>Duplicates and "information only" calls are excluded. Numbers built from fewer than 25 requests are hidden.</li>
+        <li id="auto-closed" hidden></li>
         <li>"Closed" means the city marked the ticket closed, not that a resident agrees the problem is fixed.</li>
       </ul>
       <p>Code and data pipeline: <a id="repo-link" href="https://github.com/eudaimonstro/chicago-311-tracker">github.com/eudaimonstro/chicago-311-tracker</a></p>

@@ -15,7 +15,12 @@ import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-MIN_COUNT = 25  # hide medians computed from too few requests to mean much
+MIN_COUNT = 25
+# A type whose 90th-percentile close time is under an hour is being closed by
+# the system on intake (e.g. Aircraft Noise Complaints, which the city forwards
+# to the airport), not worked by a crew. Including them would drag every median
+# to zero, so they're set aside and listed on the site instead.
+AUTO_CLOSE_P90_DAYS = 1 / 24  # hide medians computed from too few requests to mean much
 TOP_TYPES = 15
 
 
@@ -89,13 +94,34 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
     by_ward_type: dict[tuple[int, str], Bucket] = defaultdict(Bucket)
     weekly: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
-    rows = conn.execute(
-        "SELECT sr_type, owner_department, created_date, closed_date, ward "
-        "FROM requests WHERE duplicate = 0"
+    rows = [
+        (t, d, _parse(c), _parse(cl), w)
+        for t, d, c, cl, w in conn.execute(
+            "SELECT sr_type, owner_department, created_date, closed_date, ward "
+            "FROM requests WHERE duplicate = 0"
+        )
+    ]
+
+    # First pass: find types that are closed automatically on intake.
+    per_type_days: dict[str, list[float]] = defaultdict(list)
+    per_type_count: dict[str, int] = defaultdict(int)
+    for sr_type, _, created, closed, _ in rows:
+        per_type_count[sr_type] += 1
+        if closed is not None and closed >= created:
+            per_type_days[sr_type].append((closed - created).total_seconds() / 86400)
+    auto_closed = sorted(
+        (
+            t
+            for t, days in per_type_days.items()
+            if len(days) >= MIN_COUNT and percentile(days, 90) < AUTO_CLOSE_P90_DAYS
+        ),
+        key=lambda t: -per_type_count[t],
     )
-    for sr_type, dept, created_s, closed_s, ward in rows:
-        created = _parse(created_s)
-        closed = _parse(closed_s)
+    skip = set(auto_closed)
+
+    for sr_type, dept, created, closed, ward in rows:
+        if sr_type in skip:
+            continue
         overall.add(created, closed, as_of)
         by_type[sr_type].add(created, closed, as_of)
         if dept:
@@ -143,6 +169,7 @@ def build(conn: sqlite3.Connection, as_of: datetime | None = None) -> dict:
         "fetched_at": meta.get("fetched_at"),
         "window_start": meta.get("window_start"),
         "overall": overall.summary(),
+        "auto_closed_types": [{"type": t, "count": per_type_count[t]} for t in auto_closed],
         "top_types": top,
         "types": type_rows,
         "wards": ward_rows,
