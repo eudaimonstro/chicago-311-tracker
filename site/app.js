@@ -7,7 +7,7 @@ const METRIC = {
   count: { label: "Requests", fmt: (v) => v.toLocaleString() },
 };
 
-const state = { data: null, wards: null, type: "", metric: "median_days" };
+const state = { data: null, wards: null, type: "", metric: "median_days", ward: null };
 const $ = (id) => document.getElementById(id);
 const tip = $("tooltip");
 
@@ -53,10 +53,17 @@ async function load() {
     li.innerHTML = `<strong>Set aside:</strong> ${auto.map((a) => `${esc(a.type)} (${a.count.toLocaleString()})`).join(", ")}. Nearly all of these close within an hour of being filed, which means the system closes them on intake rather than a crew working them, so they would pull every median toward zero.`;
   }
 
+  readHash();
   const sel = $("type-select");
   for (const t of metrics.top_types) sel.append(new Option(t, t));
+  sel.value = state.type;
+  $("metric-select").value = state.metric;
   sel.addEventListener("change", () => { state.type = sel.value; render(); });
   $("metric-select").addEventListener("change", (e) => { state.metric = e.target.value; render(); });
+  const wsel = $("ward-select");
+  for (let w = 1; w <= 50; w++) wsel.append(new Option(`Ward ${w}`, w));
+  wsel.addEventListener("change", () => selectWard(wsel.value ? +wsel.value : null));
+  wsel.value = state.ward || "";
   render();
 }
 
@@ -81,8 +88,85 @@ function wardStats(w) {
   return state.type ? w.by_type[state.type] || null : w;
 }
 
+// ---- Shareable state in the URL hash ----------------------------------
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const t = p.get("type");
+  if (t && state.data.top_types.includes(t)) state.type = t;
+  const m = p.get("metric");
+  if (m && METRIC[m]) state.metric = m;
+  const w = parseInt(p.get("ward"), 10);
+  if (w >= 1 && w <= 50) state.ward = w;
+}
+
+function writeHash() {
+  const p = new URLSearchParams();
+  if (state.type) p.set("type", state.type);
+  if (state.metric !== "median_days") p.set("metric", state.metric);
+  if (state.ward) p.set("ward", state.ward);
+  const h = p.toString();
+  history.replaceState(null, "", h ? `#${h}` : location.pathname + location.search);
+}
+
+function selectWard(w) {
+  state.ward = w;
+  $("ward-select").value = w || "";
+  renderMap();
+  renderWardPanel();
+  writeHash();
+}
+
+function rankOf(ward, key, lowIsGood) {
+  const vals = state.data.wards
+    .map((w) => ({ w: w.ward, v: (wardStats(w) || {})[key] }))
+    .filter((x) => x.v != null)
+    .sort((a, b) => (lowIsGood ? a.v - b.v : b.v - a.v));
+  const i = vals.findIndex((x) => x.w === ward);
+  return i < 0 ? null : { rank: i + 1, of: vals.length };
+}
+
+function renderWardPanel() {
+  const panel = $("ward-panel");
+  $("ward-hint").hidden = !!state.ward;
+  if (!state.ward) { panel.hidden = true; panel.replaceChildren(); return; }
+  const w = state.data.wards.find((x) => x.ward === state.ward);
+  const s = wardStats(w);
+  const r = rankOf(state.ward, "median_days", true);
+  const label = state.type || "all request types";
+  let html = `<button class="close" type="button" aria-label="Close ward breakdown">Close</button>` +
+    `<h3>Ward ${state.ward}: ${esc(label)}</h3>`;
+  if (!s) {
+    html += `<p class="note">No ${esc(label)} requests in this ward.</p>`;
+  } else {
+    html += `<p class="note">${s.count.toLocaleString()} requests · median ${s.median_days != null ? s.median_days.toFixed(1) + " days" : "too few to say"} · ${s.within7_pct != null ? Math.round(s.within7_pct) + "% closed within a week" : ""}` +
+      (r && s.median_days != null ? ` · ${ordinal(r.rank)} fastest of ${r.of} wards` : "") + `</p>`;
+  }
+  const city = new Map(state.data.types.map((t) => [t.type, t]));
+  const rows = state.data.top_types
+    .map((t) => ({ t, ward: w.by_type[t], city: city.get(t) }))
+    .filter((x) => x.ward && x.ward.median_days != null && x.city && x.city.median_days != null)
+    .sort((a, b) => (b.t === state.type) - (a.t === state.type));
+  if (rows.length) {
+    html += `<div class="table-wrap"><table><thead><tr><th scope="col">Request type</th><th scope="col">Median days</th><th scope="col">vs citywide</th></tr></thead><tbody>` +
+      rows.map(({ t, ward, city: c }) => {
+        const d = ward.median_days - c.median_days;
+        const cls = Math.abs(d) < 0.05 ? "" : d > 0 ? "diff-slower" : "diff-faster";
+        const txt = Math.abs(d) < 0.05 ? "same" : `${Math.abs(d).toFixed(1)}d ${d > 0 ? "slower" : "faster"}`;
+        return `<tr${t === state.type ? ' class="current"' : ""}><td>${esc(t)}</td><td>${ward.median_days.toFixed(1)}</td><td class="${cls}">${txt}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
+  }
+  panel.innerHTML = html;
+  panel.hidden = false;
+  panel.querySelector(".close").addEventListener("click", () => selectWard(null));
+}
+
+const ordinal = (n) => n + ([, "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10] || "th");
+
 function render() {
+  writeHash();
   renderTiles();
+  renderWardPanel();
   renderMap();
   renderTable();
   renderTrend();
@@ -154,7 +238,10 @@ function renderMap() {
     const s = w ? wardStats(w) : null;
     const val = s ? s[m] : null;
     const fill = val == null ? "var(--no-data)" : `var(--seq-${binOf(val, edges) + 1})`;
-    const p = svgEl("path", { d: toPath(f.geometry), fill, tabindex: 0, "aria-label": `Ward ${wardNum}` });
+    const p = svgEl("path", { d: toPath(f.geometry), fill, tabindex: 0, role: "button", "aria-label": `Ward ${wardNum}` });
+    if (wardNum === state.ward) p.classList.add("active");
+    p.addEventListener("click", () => selectWard(wardNum === state.ward ? null : wardNum));
+    p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectWard(wardNum); } });
     const html = () => {
       const lines = [`<strong>Ward ${wardNum}</strong>`];
       if (!s) lines.push("No requests of this type");
@@ -171,6 +258,8 @@ function renderMap() {
     p.addEventListener("blur", hideTip);
     svg.append(p);
   }
+  const act = svg.querySelector("path.active");
+  if (act) svg.append(act);
 
   const legend = $("map-legend");
   legend.replaceChildren();

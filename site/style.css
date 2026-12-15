@@ -58,10 +58,11 @@ select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid 
 
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin: 0 0 16px; }
 .map-wrap { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
-#map { width: 100%; max-width: 520px; height: auto; flex: 1 1 320px; }
+#map { width: 100%; max-width: 460px; height: auto; flex: 1 1 300px; }
 #map path { stroke: var(--surface-1); stroke-width: 1; cursor: pointer; }
 #map path:hover, #map path.active { stroke: var(--text-primary); stroke-width: 2; }
-.legend { font-size: .8rem; color: var(--text-secondary); min-width: 150px; }
+.map-side { flex: 1 1 300px; min-width: 0; }
+.legend { font-size: .8rem; color: var(--text-secondary); }
 .legend-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-variant-numeric: tabular-nums; }
 .swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
 
@@ -78,6 +79,15 @@ select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid 
 .type-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .types-gap { color: var(--text-secondary); font-size: .8rem; padding: 6px 4px; }
 
+.hint { margin: 8px 0 0; }
+.ward-panel { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ward-panel table { font-size: .8rem; }
+.ward-panel tr.current td { font-weight: 650; }
+.ward-panel h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.ward-panel .close { float: right; font: inherit; font-size: .8rem; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; color: var(--text-secondary); cursor: pointer; }
+.ward-panel table td:nth-child(4) { white-space: nowrap; }
+.diff-slower::before { content: "▲ "; }
+.diff-faster::before { content: "▼ "; }
 details { margin-top: 12px; }
 summary { cursor: pointer; color: var(--text-secondary); font-size: .875rem; }
 .table-wrap { max-height: 360px; overflow: auto; margin-top: 8px; }

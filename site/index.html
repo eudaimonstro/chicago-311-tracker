@@ -31,6 +31,8 @@
         <option value="within7_pct">% closed within a week</option>
         <option value="count">Number of requests</option>
       </select>
+      <label for="ward-select">Ward</label>
+      <select id="ward-select"><option value="">Pick a ward</option></select>
     </div>
 
     <section class="card">
@@ -38,7 +40,11 @@
       <p class="note" id="map-note"></p>
       <div class="map-wrap">
         <svg id="map" role="img" aria-labelledby="map-title"></svg>
-        <div class="legend" id="map-legend"></div>
+        <div class="map-side">
+          <div class="legend" id="map-legend"></div>
+          <p class="note hint" id="ward-hint">Click a ward for its breakdown.</p>
+          <div class="ward-panel" id="ward-panel" hidden aria-live="polite"></div>
+        </div>
       </div>
       <details>
         <summary>Show as a table</summary>

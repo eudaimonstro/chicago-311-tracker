@@ -113,3 +113,18 @@ def test_page_renders_data(site):
 def test_auto_closed_types_listed(site):
     dom = render(site)
     assert "Set aside:" in dom and "Aircraft Noise Complaint" in dom
+
+
+def test_ward_panel_from_link(site):
+    dom = render(site + "#type=Pothole+in+Street+Complaint&ward=7")
+    assert "Ward 7: Pothole in Street Complaint" in dom
+    assert "fastest of" in dom
+    assert "vs citywide" in dom
+    assert 'class="active"' in dom or "active" in dom
+
+
+def test_bad_link_values_ignored(site):
+    dom = render(site + "#type=Not+A+Type&metric=evil&ward=99")
+    assert "Couldn't load the data" not in dom
+    assert "by ward: all request types" in dom
+    assert 'id="ward-panel" hidden' in dom or 'hidden="" aria-live' in dom
