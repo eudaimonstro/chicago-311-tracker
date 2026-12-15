@@ -38,6 +38,15 @@ def main() -> None:
     result = metrics.build(conn)
     with open(os.path.join(args.out, "metrics.json"), "w") as fh:
         json.dump(result, fh, separators=(",", ":"))
+    print("\nMost common request types:")
+    print(f"  {'type':45} {'count':>8} {'closed%':>8} {'median':>7} {'p90':>7} {'in7d%':>6}")
+    for t in result["types"][:30]:
+        print(
+            f"  {t['type'][:45]:45} {t['count']:>8,} {t['closed_pct'] or 0:>8} "
+            f"{t['median_days'] if t['median_days'] is not None else '-':>7} "
+            f"{t['p90_days'] if t['p90_days'] is not None else '-':>7} "
+            f"{t['within7_pct'] if t['within7_pct'] is not None else '-':>6}"
+        )
     o = result["overall"]
     print(
         f"Done: {o['count']:,} requests, median {o['median_days']} days to close, "
