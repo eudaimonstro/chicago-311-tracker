@@ -210,3 +210,32 @@ th { position: sticky; top: 0; background: var(--surface-1); cursor: pointer; fo
 }
 .dl { margin: 10px 8px 0 0; font: .72rem var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 0; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
 .dl:hover { background: var(--ink); color: var(--surface-1); }
+
+/* ---- deliberate imperfection --------------------------------------------
+   Nothing here is on a clean 4/8px scale on purpose. Spacings are off by a
+   few pixels, the three ledger columns are unequal, cards sit a hair out of
+   line with each other, and the section tags are pasted on slightly askew,
+   like a ledger that was assembled by hand. */
+header { padding-top: 31px; padding-bottom: 5px; }
+.eyebrow { margin-bottom: 19px; padding: 7px 0 9px; }
+h1 { margin-bottom: 13px; text-shadow: .6px .4px 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+.lede { margin-bottom: 11px; }
+.viz-root > .tiles { grid-template-columns: 1.17fr .91fr 1fr; margin-top: 27px; margin-bottom: 21px; }
+.tile { padding-top: 13px; padding-bottom: 17px; }
+.tile:nth-child(2) .tile-value { letter-spacing: -.045em; }
+.tile:nth-child(3) { padding-top: 15px; }
+.filters { gap: 9px 13px; margin-bottom: 23px; }
+.viz-root > .card { padding: 19px 21px 22px 19px; margin-bottom: 23px; }
+.viz-root > .card:nth-of-type(2) { transform: translateX(3px); }
+.viz-root > .card:nth-of-type(3) { transform: translateX(-2px); margin-bottom: 19px; padding-right: 23px; }
+.viz-root > .card:nth-of-type(4) { transform: translateX(1px); }
+.card::before { top: -6px; left: -5px; transform: rotate(-1.3deg); }
+.viz-root > .card:nth-of-type(2)::before { transform: rotate(.9deg); left: -3px; }
+.viz-root > .card:nth-of-type(4)::before { transform: rotate(-.6deg); top: -5px; }
+h2 { margin: 11px 0 5px; }
+.map-wrap { gap: 27px; }
+.map-side { padding-top: 5px; }
+.legend-row { margin: 3px 0 2px; }
+.ward-panel { margin-top: 17px; padding-top: 9px; }
+.type-row { padding: 4px 5px 3px 3px; }
+.method li { margin: 7px 0 9px; }
