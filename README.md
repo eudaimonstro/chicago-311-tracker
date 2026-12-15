@@ -19,8 +19,8 @@ A GitHub Actions workflow runs the whole thing nightly at 3:30 AM Central, runs 
 |---|---|
 | `pipeline/fetch.py` | Pages through the [311 Service Requests](https://data.cityofchicago.org/Service-Requests/311-Service-Requests/v6vf-nfxy) dataset 50,000 rows at a time with retry and backoff, normalizes types, and upserts into SQLite. Also saves the 2023 ward boundaries as GeoJSON. |
 | `pipeline/metrics.py` | Computes counts, median and 90th-percentile days to close, and the share closed within a week, overall, by request type, by ward, and by ward × type for the 15 most common types. |
-| `site/` | One HTML page, no framework and no build step. Choropleth ward map, weekly trend with hover crosshair, ranked request types, sortable table view, light and dark mode. |
-| `tests/` | pytest suite for the metric logic and API row normalization. |
+| `site/` | One HTML page, no framework and no build step. Choropleth ward map with a click-through ward breakdown (each request type vs. citywide), weekly trend of volume or share closed within a week, ranked request types, sortable table view, CSV export, shareable links (filters live in the URL), light and dark mode. |
+| `tests/` | pytest suite: metric logic and API row normalization, plus headless-Chrome smoke tests that build the site from a seeded synthetic dataset and check what actually renders (map, ward panel from a link, trend toggle, CSV export). |
 
 ## Measuring response time honestly
 

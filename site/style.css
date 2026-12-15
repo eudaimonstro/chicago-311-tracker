@@ -208,3 +208,5 @@ th { position: sticky; top: 0; background: var(--surface-1); cursor: pointer; fo
   .tile + .tile { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; }
   .type-row { grid-template-columns: minmax(0, 1.3fr) 1fr 3.4rem; }
 }
+.dl { margin: 10px 8px 0 0; font: .72rem var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 0; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.dl:hover { background: var(--ink); color: var(--surface-1); }

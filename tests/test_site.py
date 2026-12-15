@@ -81,6 +81,15 @@ def site(tmp_path_factory):
                  ((AS_OF - timedelta(days=180)).strftime("%Y-%m-%dT00:00:00"),))
     (tmp / "site" / "data" / "metrics.json").write_text(json.dumps(metrics.build(conn)))
     (tmp / "site" / "data" / "wards.geojson").write_text(json.dumps(ward_squares()))
+    # probe.html: the real page plus a test-only script that writes both CSV
+    # exports into the DOM once the app has loaded, so --dump-dom can read them.
+    probe = (
+        "<script>window.addEventListener('load',()=>setTimeout(()=>{const p=document.createElement('pre');"
+        "p.id='csv';p.textContent=window.__csv.wardsCSV()+'@@'+window.__csv.typesCSV();"
+        "document.body.append(p)},500))</script></body>"
+    )
+    html = (tmp / "site" / "index.html").read_text()
+    (tmp / "site" / "probe.html").write_text(html.replace("</body>", probe))
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp / "site"))
     handler.log_message = lambda *a, **k: None
@@ -135,3 +144,17 @@ def test_within7_trend_from_link(site):
     assert "Share closed within a week" in dom
     assert 'aria-pressed="true">Closed within a week' in dom
     assert ">100%<" in dom
+
+
+
+def test_csv_export(site):
+    dom = render(site + "probe.html#type=Pothole+in+Street+Complaint")
+    start = dom.index('<pre id="csv">') + len('<pre id="csv">')
+    wards, types = dom[start:dom.index("</pre>", start)].split("@@")
+    w_lines = wards.strip().split("\n")
+    assert w_lines[0] == "ward,request_type,requests,closed_pct,median_days,p90_days,closed_within_7d_pct"
+    assert len(w_lines) == 51
+    assert w_lines[1].startswith("1,Pothole in Street Complaint,")
+    t_lines = types.strip().split("\n")
+    assert t_lines[0].startswith("request_type,department,requests")
+    assert not any("Aircraft Noise" in ln for ln in t_lines)

@@ -69,7 +69,41 @@ async function load() {
   for (let w = 1; w <= 50; w++) wsel.append(new Option(`Ward ${w}`, w));
   wsel.addEventListener("change", () => selectWard(wsel.value ? +wsel.value : null));
   wsel.value = state.ward || "";
+  $("dl-wards").addEventListener("click", () => download(`chicago-311-wards${state.type ? "-" + slug(state.type) : ""}.csv`, wardsCSV()));
+  $("dl-types").addEventListener("click", () => download("chicago-311-request-types.csv", typesCSV()));
   render();
+}
+
+// ---- CSV export ----------------------------------------------------------
+
+const csvCell = (v) => {
+  if (v == null) return "";
+  const s = String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const toCSV = (header, rows) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function wardsCSV() {
+  const rows = state.data.wards.map((w) => {
+    const s = wardStats(w) || {};
+    return [w.ward, state.type || "All request types", s.count ?? 0, s.closed_pct, s.median_days, s.p90_days, s.within7_pct];
+  });
+  return toCSV(["ward", "request_type", "requests", "closed_pct", "median_days", "p90_days", "closed_within_7d_pct"], rows);
+}
+
+function typesCSV() {
+  const rows = state.data.types.map((t) => [t.type, t.department, t.count, t.closed_pct, t.median_days, t.p90_days, t.within7_pct]);
+  return toCSV(["request_type", "department", "requests", "closed_pct", "median_days", "p90_days", "closed_within_7d_pct"], rows);
+}
+
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
 }
 
 function selectType(t) {
@@ -407,6 +441,7 @@ function renderTypes() {
   }
 }
 
+window.__csv = { wardsCSV: () => wardsCSV(), typesCSV: () => typesCSV() };
 window.addEventListener("resize", () => state.data && renderTrend());
 load().catch((err) => {
   $("updated").textContent = "Couldn't load the data. Try refreshing.";
